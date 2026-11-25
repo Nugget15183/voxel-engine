@@ -7,14 +7,43 @@
 #define STB_PERLIN_IMPLEMENTATION
 #include "stb_perlin.h"
 
-int main() {
-    //todo:
-    //skybox
-    //ui elements such as text
-    //proper lighting
-    //polishing
-    //biomes + more block variety
+/*
+QOL:
 
+give blocks random Y rotations
+swap lighting system for flood lights
+blocks under water are darker
+swap tunnel drills for noise
+optimize things where possible
+animate water
+
+Optimizations:
+frustum culling
+meshing moved to worker threads
+compress vertex sizes
+
+Content:
+
+survival mode
+    hunger
+    health
+    movement/collisions
+
+main menu
+biomes (+temperature system)
+trees (extra generation pass after chunks are generated)
+ore veins
+Skybox
+clouds
+day/night cycle
+
+Backend:
+reset first mouse when mouse is recaptured
+fixed physics timestep
+
+ */
+
+int main() {
     engine e;
 
     camera c = camera();

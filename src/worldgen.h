@@ -6,7 +6,6 @@
 #define VOXEL_ENGINE_WORLDGEN_H
 
 #include "logger.h"
-#include "worldgen.h"
 #include "stb_perlin.h"
 
 //comment

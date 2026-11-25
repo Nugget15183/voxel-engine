@@ -99,8 +99,10 @@ inline BlockInfo& blockInfo(BlockType t) {
 inline uint64_t chunkKey(int x, int z) {
     return ((uint64_t)(uint32_t)x << 32) | (uint32_t)z;
 }
+
 int       heightAt(int wx, int wz, const TerrainParams& p);
 BlockType blockFor(int x, int y, int z, int surfaceH, const TerrainParams& p);
+
 inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 base, int tx, int ty, float depth, glm::vec3 tint = {1,1,1}, float alpha = 1.0f) {
     UVRect uv = tileUV(tx, ty);
 

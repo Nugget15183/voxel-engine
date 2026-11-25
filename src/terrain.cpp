@@ -9,8 +9,6 @@
 #include "worldgen.h"
 #include "cavecarver.h"
 
-//comment
-
 int floor_div(int a, int b) {
     int res = a / b;
     int rem = a % b;
@@ -41,25 +39,23 @@ static void buildMeshData(const Chunk& c, NeighborFn neighborAt, Meshdata& out) 
     float lighting[CX][CZ];
     for (int x = 0; x < CX; x++)
         for (int z = 0; z < CZ; z++) {
-            for (int y = 0; y < CY; y++) {
-                float sum =0.0f;
-                int count = 0;
+            float sum =0.0f;
+            int count = 0;
 
-                //loop thru touching blocks
-                for (int dx=-1; dx<=1; dx++) {
-                    for (int dz=-1; dz<=1; dz++) {
-                        int nx = x + dx;
-                        int nz = z + dz;
+            //loop thru touching blocks
+            for (int dx=-1; dx<=1; dx++) {
+                for (int dz=-1; dz<=1; dz++) {
+                    int nx = x + dx;
+                    int nz = z + dz;
 
-                        if (nx <= 0 || nx >= CX || nz <= 0 ||nz >= CZ) continue;
+                    if (nx <= 0 || nx >= CX || nz <= 0 ||nz >= CZ) continue;
 
-                        sum+=(float)heightmap[nx][nz];
-                        count++;
-                    }
+                    sum+=(float)heightmap[nx][nz];
+                    count++;
                 }
-
-                lighting[x][z] = sum/count;
             }
+
+            lighting[x][z] = sum/count;
         }
 
     for (int x = 0; x < CX; x++)
@@ -72,9 +68,7 @@ static void buildMeshData(const Chunk& c, NeighborFn neighborAt, Meshdata& out) 
                 for (int f = 0; f < 6; f++) {
                     glm::ivec3 n = glm::ivec3(x, y, z) + DIR[f];
 
-                    BlockType nt = Chunk::inBounds(n.x, n.y, n.z)
-                        ? (BlockType)c.get(n.x, n.y, n.z)
-                        : neighborAt(n.x + CX*pos.x, n.y, n.z + CZ*pos.y);
+                    BlockType nt = Chunk::inBounds(n.x, n.y, n.z) ? (BlockType)c.get(n.x, n.y, n.z) : neighborAt(n.x + CX*pos.x, n.y, n.z + CZ*pos.y);
 
                     if (nt != AIR && (blockInfo(nt).opaque || nt == t)) continue;
 
