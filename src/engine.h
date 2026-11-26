@@ -7,7 +7,6 @@
 #include "glad/glad.h"
 #include "GLFW/glfw3.h"
 
-#include "logger.h"
 #include "util.h"
 
 #include "glm/glm.hpp"
@@ -15,6 +14,7 @@
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/gtc/type_ptr.hpp"
 #include "terrain.h"
+#include "FastNoise.h"
 
 //comment
 
@@ -52,35 +52,29 @@ public:
     std::unordered_map<int, object> opaqueRenderables;
     std::unordered_map<int, object> transparentRenderables;
 
-    int nextRenderId = 0;
+    int submitOpaqueRenderable(object o);
+    int submitTRenderable(object o);
 
-    int  submitOpaqueRenderable(object o);
     void removeOpaqueRenderable(int id);
-    int  submitTRenderable(object o);
     void removeTRenderable(int id);
+    void handleKeyInput();
+    void setWindowCallbacks();
+
+    unsigned int getAtlas(){return textureAtlas;};
 
     //update ingame elements
     void update();
-
-    //variables
-    unsigned int shader_program=0;
-    unsigned int textureAtlas=0;
-
-    unsigned int viewLoc=0;
-    unsigned int projLoc=0;
-    unsigned int camPosLoc=0;
+    void updtPhys();
 
     GLFWwindow* window;
-    util utils;
-    logger log;
     camera *c;
     terrain* t;
 
     double dt=0.00;
     float fps=0.0f;
-    bool firstMouse = true;
-    bool mCaptured = true;
+
     float sensitivity = 0.1f;
+    FastNoise noise;
 
     vector<int> winSize = {800, 600};
     vector<double> mousePos = {0,0};
@@ -89,9 +83,23 @@ private:
     float lastfpsUpdate = (float)glfwGetTime();
     int framecount=0;
 
+    int nextRenderId = 0;
+    int tps=20;
+
+    double lastTick = 0.0;
+    double timePerTick = 1.0/tps;
+
     bool initalized = false;
+    bool firstMouse = true;
+    bool mCaptured = true;
+
     unsigned int vert_shader=0;
     unsigned int frag_shader=0;
+    unsigned int shader_program=0;
+    unsigned int textureAtlas=0;
+    unsigned int viewLoc=0;
+    unsigned int projLoc=0;
+    unsigned int camPosLoc=0;
 };
 
 struct object {
@@ -103,8 +111,6 @@ struct object {
     }
 
     engine* e;
-
-    logger l = logger();
 
     glm::vec3 pos = {0,0,0};
     glm::vec3 rot = {0,0,0};
@@ -159,7 +165,7 @@ struct object {
         glEnableVertexAttribArray(5);
 
 
-        texture = e->textureAtlas;
+        texture = e->getAtlas();
         glBindVertexArray(0);
     }
 

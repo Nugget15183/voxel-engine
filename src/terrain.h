@@ -10,8 +10,9 @@
 #include <unordered_set>
 #include <glm/glm.hpp>
 
-#include "logger.h"
 #include "worldgen.h"
+
+using namespace std;
 
 //comment
 
@@ -49,12 +50,14 @@ enum BlockType {
 struct UVRect {
     float u0, v0, u1, v1;
 };
+
 struct BlockInfo {
     bool solid;
     bool opaque; //water, glass
     float alpha;
     int tex[6][2];//per face x,y texcoords
 };
+
 struct Chunk {
     glm::ivec2 coord;
     uint8_t blocks[CX * CY * CZ]={};
@@ -73,6 +76,7 @@ struct Chunk {
         return blocks[x + z*CX + y*CX*CZ];
     }
 };
+
 struct ChunkCoord {int x,y;};
 struct Meshdata {std::vector<float> opaqueVerts, transparentVerts; std::vector<unsigned int> opaqueIdx, transparentIdx;};
 struct ChunkResult {ChunkCoord coord;  std::unique_ptr<Chunk> chunk; Meshdata mesh;};
@@ -83,6 +87,7 @@ inline UVRect tileUV(int tx, int ty) {
     float v1 = 1.0f - ty * TILE;
     return { u0, v1 - TILE, u0 + TILE, v1 };
 }
+
 inline BlockInfo& blockInfo(BlockType t) {
     static BlockInfo infos[] = {
         //                                                    left    right     top    bottom     back    front
@@ -96,11 +101,12 @@ inline BlockInfo& blockInfo(BlockType t) {
     };
     return infos[t];
 }
+
 inline uint64_t chunkKey(int x, int z) {
     return ((uint64_t)(uint32_t)x << 32) | (uint32_t)z;
 }
 
-int       heightAt(int wx, int wz, const TerrainParams& p);
+int heightAt(int wx, int wz, const TerrainParams& p, FastNoise* noise);
 BlockType blockFor(int x, int y, int z, int surfaceH, const TerrainParams& p);
 
 inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 base, int tx, int ty, float depth, glm::vec3 tint = {1,1,1}, float alpha = 1.0f) {
@@ -215,8 +221,9 @@ public:
 private:
     void run() {
         //waits for jobs to appear and starts them once they do
-        while (auto job = requests.waitPop())
+        while (auto job = requests.waitPop()) {
             results.push(work(*job));
+        }
     }
 
     WorkFn work;
@@ -225,8 +232,13 @@ private:
 
 class terrain {
 public:
-    int seed = 0;
-    int renderDistance=8;//gets set to the camera's renderdistance later
+    terrain() {
+        noise = FastNoise();
+        noise.SetSeed(params.seed);
+        noise.SetFrequency(1.0f);
+    }
+
+    int renderDistance=8; //gets set to the camera's render distance later
 
     BlockType getBlock(int wx, int y, int wz);
 
@@ -238,7 +250,7 @@ public:
     void buildChunk(engine* e, glm::ivec2 pos);
     void meshChunk(engine* e, Chunk& c);
     void remeshDirty(engine* e, size_t maxPerCall = 4);
-    void generateChunk(Chunk& c) const;
+    void generateChunk(Chunk& c, FastNoise* noise) const;
     void uploadMesh(engine* e, Chunk& c, Meshdata& m); //main thread only
     bool isBlockSolid(int x, int y, int z);
 
@@ -247,13 +259,15 @@ public:
 private:
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> chunks;
     std::vector<glm::ivec2> loadOffsets;//stored nearest -> closeset
+    FastNoise noise;
 
     int cachedRadius = -1;
     glm::ivec2 lastCamChunk = { INT_MIN, INT_MIN };
+
     void rebuildOffsets();
-    logger l = logger();
 
     unordered_set<uint64_t> pending;
+
     bool workersStarted = false;
     CWorker worker;
 };

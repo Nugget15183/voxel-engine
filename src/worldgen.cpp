@@ -1,21 +1,29 @@
 #include "worldgen.h"
 #include "terrain.h"
 #include "glm/glm.hpp"
+#include "FastNoise.h"
 
-static float fbm2D(float wx, float wz, const TerrainParams& p) {
-    float sum = 0.0f, amp = 1.0f, freq = p.frequency, norm = 0.0f;
+static float fbm2D(float wx, float wz, const TerrainParams& p, FastNoise* noise) {
+    float sum = 0.0f;
+    float amp = 1.0f;
+    float freq = p.frequency;
+    float norm = 0.0f;
+
     for (int i = 0; i < p.octaves; i++) {
-        sum  += amp * stb_perlin_noise3_seed(wx * freq, 0.0f, wz * freq, 0, 0, 0, p.seed + i);
+        float off = 57.31f * (float)i;
+
+        sum += amp * noise->GetPerlin(wx*freq+off, wz*freq+off);
         norm += amp;
-        amp  *= p.gain;
+        amp *= p.gain;
         freq *= p.lacunarity;
     }
+
     return sum / norm;
 }
 
-int heightAt(int wx, int wz, const TerrainParams& p) {
-    float n = fbm2D((float)wx, (float)wz, p);
-    int h = (int)(p.baseHeight + n * p.amplitude);
+int heightAt(int wx, int wz, const TerrainParams& p, FastNoise* noise) {
+    float n = fbm2D((float)wx, (float)wz, p, noise);
+    int h = (int)floorf(p.baseHeight + n * p.amplitude);
     return glm::clamp(h, 1, CY - 2);
 }
 
@@ -27,11 +35,13 @@ BlockType blockFor(int y, int surfaceH, const TerrainParams& p) {
     return STONE;
 }
 
-void terrain::generateChunk(Chunk& c) const {
+void terrain::generateChunk(Chunk& c, FastNoise* n) const {
     glm::ivec2 pos = c.coord;
+
     for (int x = 0; x < CX; x++){
         for (int z = 0; z < CZ; z++) {
-            int h = heightAt(x + pos.x * CX, z + pos.y * CZ, params);
+            int h = heightAt(x + pos.x * CX, z + pos.y * CZ, params, n);
+
             for (int y = 0; y < CY; y++) {
                 c.blocks[x + z * CX + y * CX * CZ] = (uint8_t)blockFor(y, h, params);
             }

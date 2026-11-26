@@ -5,57 +5,59 @@
 
 #include <string>
 #include <fstream>
+#include <iostream>
 
 #include "glad/glad.h"
-#include "logger.h"
 #include "stb_image.h"
-#include "embedded.h"
 
 using namespace std;
 
-//change resource lookup mode based on dev build vs release
-#ifdef EMBED_RESOURCES
-const inline EmbeddedFile* lookupEmbedded(string& path) {return findEmbedded(path);}
-#else
-inline EmbeddedFile* lookupEmbedded(string&) {return nullptr;}
-#endif
-
 inline string diskpath(string& path) {
-#ifdef RESOURCE_DIR
-    string prefix = "resources/";
-    if (path.rfind(prefix, 0) == 0) return string(RESOURCE_DIR) + path.substr(prefix.size());
-#endif
     return path;
 }
 
-class util {
-public:
-    logger log = logger();
+namespace util {
+    enum loglevel {
+        INFO,
+        WARN,
+        ERRO
+    };
 
-    string readfile(string path) {
-        //embedded copy
-        if (const EmbeddedFile* f = lookupEmbedded(path))
-            return string((const char*)f->data, f->size);
+    inline void log(loglevel l, const string& msg) {
+        string prefix = "INFO";
 
-        //disk
+        switch (l) {
+            case WARN: {
+                prefix = "WARN";
+                break;
+            }
+            case ERRO: {
+                prefix = "ERRO";
+                break;
+            }
+            default: prefix = "INFO";
+        }
+
+        std::cout << "["+prefix+"] " + msg << std::endl;
+    };
+
+    inline string readfile(string path) {
         std::ifstream file(diskpath(path));
-        if (!file) log.err("Failed to open file: " + path);
-        std::string content((std::istreambuf_iterator<char>(file)),
-                             std::istreambuf_iterator<char>());
+
+        if (!file) log(ERRO, "Failed to open file: " + path);
+        std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
         return content;
     }
 
-    unsigned int genTexture(string path) {
+    inline unsigned int genTexture(string path) {
         int width, height, nrChannels;
         unsigned char* data = nullptr;
 
-        if (const EmbeddedFile* f = lookupEmbedded(path))
-            data = stbi_load_from_memory(f->data, (int)f->size, &width, &height, &nrChannels, 0);
-        else
-            data = stbi_load(diskpath(path).c_str(), &width, &height, &nrChannels, 0);
+        data = stbi_load(diskpath(path).c_str(), &width, &height, &nrChannels, 0);
 
         if (!data) {
-            log.err("Failed to load texture: " + path);
+            log(ERRO, "Failed to load texture: " + path);
             return 0;
         }
 

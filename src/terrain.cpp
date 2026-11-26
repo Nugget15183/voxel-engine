@@ -5,7 +5,6 @@
 #include "glm/glm.hpp"
 
 #include "engine.h"
-#include "stb_perlin.h"
 #include "worldgen.h"
 #include "cavecarver.h"
 
@@ -129,7 +128,7 @@ ChunkResult terrain::buildChunkData(glm::ivec2 pos) {
     ChunkResult r;
     r.coord = {pos.x, pos.y};
     r.chunk = std::make_unique<Chunk>(pos);
-    generateChunk(*r.chunk);
+    generateChunk(*r.chunk, &noise);
     CaveCarver(params.seed).carve(*r.chunk);
     return r;
 }

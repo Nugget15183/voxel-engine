@@ -2,7 +2,6 @@
 
 #include "glad/glad.h"
 #include "GLFW/glfw3.h"
-#include "logger.h"
 #include "util.h"
 #include "terrain.h"
 #include <algorithm>
@@ -22,7 +21,7 @@ void loadTerrain(engine* e) {
     e->t->renderDistance = 16;
 
     float start = (float)glfwGetTime();
-    e->log.info("Generating terrain...");
+    log(util::INFO, "Generating terrain...");
 
     //wait till the starting chunk is loaded
     int ccx = (int)floor(e->c->pos.x / CX);
@@ -32,11 +31,11 @@ void loadTerrain(engine* e) {
         e->t->updateAround(e, e->c->pos, 4);
         this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    e->log.info("First chunk ready after " + std::to_string(glfwGetTime() - start) + "s");
+    log(util::INFO, "First chunk ready after " + std::to_string(glfwGetTime() - start) + "s");
 }
 
-void setWindowCallbacks(GLFWwindow* win) {
-    glfwSetFramebufferSizeCallback(win, [](GLFWwindow* window, int width, int height) -> void {
+void engine::setWindowCallbacks() {
+    glfwSetFramebufferSizeCallback(window, [](GLFWwindow* window, int width, int height) -> void {
         int w = clamp(width, 1, 9999);
         int h = clamp(height, 1, 9999);
 
@@ -46,7 +45,7 @@ void setWindowCallbacks(GLFWwindow* win) {
         e->winSize={w, h};
     });
 
-    glfwSetCursorPosCallback(win, [](GLFWwindow* window, double x, double y) -> void {
+    glfwSetCursorPosCallback(window, [](GLFWwindow* window, double x, double y) -> void {
         auto* e = static_cast<engine*>(glfwGetWindowUserPointer(window));
 
         if (!e->mCaptured) return;
@@ -66,45 +65,45 @@ void setWindowCallbacks(GLFWwindow* win) {
     });
 }
 
-void handleKeyInput(GLFWwindow* win) {
-    auto* e = static_cast<engine*>(glfwGetWindowUserPointer(win));
-
-    if (glfwGetKey(win, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-        auto* e = static_cast<engine*>(glfwGetWindowUserPointer(win));
+void engine::handleKeyInput() {
+    static bool lesc=false;
+    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS && !lesc) {
+        auto* e = static_cast<engine*>(glfwGetWindowUserPointer(window));
 
         e->mCaptured=!e->mCaptured;
 
         if (e->mCaptured) {
-            glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
         } else {
-            glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
+        lesc=true;
+    } else {
+        lesc=false;
     }
 
-    float speed = e->c->speed*(float)e->dt;
-    glm::vec3 front = e->c->front();
+    float speed = c->speed*(float)dt;
+
+    glm::vec3 front = c->front();
     glm::vec3 right = glm::normalize(glm::cross(front, glm::vec3(0.0f, 1.0f, 0.0f)));
 
     glm::vec2 movedir = {0,0};
 
-    if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) movedir.y+=1.0f;
-    if (glfwGetKey(win, GLFW_KEY_S) == GLFW_PRESS) movedir.y-=1.0f;
-    if (glfwGetKey(win, GLFW_KEY_A) == GLFW_PRESS) movedir.x+=1.0f;
-    if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) movedir.x-=1.0f;
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) movedir.y+=1.0f;
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) movedir.y-=1.0f;
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) movedir.x+=1.0f;
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) movedir.x-=1.0f;
 
     movedir = safeNormalize(movedir);
 
-    e->c->pos += front * (movedir.y * speed);
-    e->c->pos -= right * (movedir.x * speed);
+    c->pos += front * (movedir.y * speed);
+    c->pos -= right * (movedir.x * speed);
 }
 
 int engine::init() {
-    log=logger();
-    utils=util();
+    log(util::INFO, "Initalizing...");
 
-    log.info("Initalizing...");
-
-    if (!glfwInit()) {log.err("GLFW Failed to initalize."); return -1;}
+    if (!glfwInit()) {log(util::ERRO, "GLFW Failed to initalize."); return -1;}
 
     //window hints
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -113,18 +112,18 @@ int engine::init() {
 
     //window creation
     window = glfwCreateWindow(800, 600, "Voxel engine", NULL, NULL);
-    if (window == nullptr) {log.err("GLFW Failed to create a window."); glfwTerminate(); return -1;}
+    if (window == nullptr) {log(util::ERRO,"GLFW Failed to create a window."); glfwTerminate(); return -1;}
     glfwMakeContextCurrent(window);
 
     //load glad
-    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {log.err("GLAD Failed to load."); return -1;}
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {log(util::ERRO, "GLAD Failed to load."); return -1;}
 
     glViewport(0, 0, winSize[0], winSize[1]);//size of the window
-    setWindowCallbacks(window);
+    setWindowCallbacks();
 
     //Shader initalization
-    string rv = utils.readfile("resources/vert.glsl");
-    string rf =  utils.readfile("resources/frag.glsl");
+    string rv = util::readfile("resources/vert.glsl");
+    string rf = util::readfile("resources/frag.glsl");
     const GLchar *vert_src = rv.c_str();
     const GLchar *frag_src =rf.c_str();
 
@@ -142,7 +141,7 @@ int engine::init() {
     glGetShaderiv(vert_shader, GL_COMPILE_STATUS, &vsucc);
     if (!vsucc) {
         glGetShaderInfoLog(vert_shader, sizeof(vinfo_log), NULL, vinfo_log);
-        log.err("Failed to compile vertex shader: " + string(vinfo_log));
+        log(util::ERRO, "Failed to compile vertex shader: " + string(vinfo_log));
         return -1;
     }
 
@@ -152,7 +151,7 @@ int engine::init() {
     glGetShaderiv(frag_shader, GL_COMPILE_STATUS, &fsucc);
     if (!fsucc) {
         glGetShaderInfoLog(frag_shader, sizeof(finfo_log), NULL, finfo_log);
-        log.err("Failed to compile fragment shader: " + string(finfo_log));
+        log(util::ERRO, "Failed to compile fragment shader: " + string(finfo_log));
         return -1;
     }
 
@@ -168,7 +167,7 @@ int engine::init() {
     glGetProgramiv(shader_program, GL_LINK_STATUS, &lsucc);
     if (!lsucc) {
         glGetProgramInfoLog(shader_program, sizeof(linfo_log), NULL, linfo_log);
-        log.err("Failed to link shaders: " + string(linfo_log));
+        log(util::ERRO,"Failed to link shaders: " + string(linfo_log));
         return -1;
     }
 
@@ -186,11 +185,11 @@ int engine::init() {
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetWindowUserPointer(window, this);
 
-    textureAtlas=utils.genTexture("resources/textures/terrain.png");
+    textureAtlas=util::genTexture("resources/textures/terrain.png");
 
     loadTerrain(this);
 
-    log.info("Initalized successfully");
+    log(util::INFO, "Initalized successfully");
     lastframe=(float)glfwGetTime();
 
     return 0;
@@ -198,7 +197,7 @@ int engine::init() {
 
 void engine::render() {
     GLenum err;
-    while ((err = glGetError()) != GL_NO_ERROR) log.err("GL error: " + std::to_string(err));
+    while ((err = glGetError()) != GL_NO_ERROR) log(util::ERRO, "GL error: " + std::to_string(err));
 
     glUseProgram(shader_program);
 
@@ -268,7 +267,11 @@ void engine::removeTRenderable(int id) {
 }
 
 void engine::update() {
-    handleKeyInput(window);
+    handleKeyInput();
+
+    if (glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED) {
+        firstMouse=true;
+    }
 
     float now = (float)glfwGetTime();
     dt=now-lastframe;
@@ -280,10 +283,13 @@ void engine::update() {
         fps=framecount;
         framecount=0;
         lastfpsUpdate=now;
-        log.info("FPS: " + std::to_string(fps));
+        log(util::INFO, "FPS: " + std::to_string(fps));
+    }
+
+    if (now-lastTick>=timePerTick) {
+        //physics tick
     }
 
     lastframe=now;
     framecount++;
-
 }
