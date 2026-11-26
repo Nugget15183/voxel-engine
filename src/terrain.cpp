@@ -6,7 +6,6 @@
 
 #include "engine.h"
 #include "worldgen.h"
-#include "cavecarver.h"
 
 int floor_div(int a, int b) {
     int res = a / b;
@@ -129,7 +128,7 @@ ChunkResult terrain::buildChunkData(glm::ivec2 pos) {
     r.coord = {pos.x, pos.y};
     r.chunk = std::make_unique<Chunk>(pos);
     generateChunk(*r.chunk, &noise);
-    CaveCarver(params.seed).carve(*r.chunk);
+    carveCaves(*r.chunk, params.seed);
     return r;
 }
 

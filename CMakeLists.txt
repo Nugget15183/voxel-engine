@@ -26,10 +26,10 @@ add_executable(${PROJECT_NAME}
         src/terrain.h
         src/worldgen.cpp
         src/worldgen.h
-        src/cavecarver.h
         src/phys.h
         src/FastNoise.cpp
         src/FastNoise.h
+        src/cavecarver.h
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)

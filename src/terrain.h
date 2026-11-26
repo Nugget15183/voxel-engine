@@ -233,8 +233,7 @@ private:
 class terrain {
 public:
     terrain() {
-        noise = FastNoise();
-        noise.SetSeed(params.seed);
+        noise = FastNoise(params.seed);
         noise.SetFrequency(1.0f);
     }
 
@@ -250,15 +249,17 @@ public:
     void buildChunk(engine* e, glm::ivec2 pos);
     void meshChunk(engine* e, Chunk& c);
     void remeshDirty(engine* e, size_t maxPerCall = 4);
-    void generateChunk(Chunk& c, FastNoise* noise) const;
+    void generateChunk(Chunk &c, FastNoise *n) const;
     void uploadMesh(engine* e, Chunk& c, Meshdata& m); //main thread only
     bool isBlockSolid(int x, int y, int z);
+    void carveCaves(Chunk& c, uint32_t worldSeed);
 
     TerrainParams params;
     std::vector<Chunk*> dirty_chunks;
 private:
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> chunks;
     std::vector<glm::ivec2> loadOffsets;//stored nearest -> closeset
+
     FastNoise noise;
 
     int cachedRadius = -1;
