@@ -29,10 +29,16 @@ add_executable(${PROJECT_NAME}
         src/phys.h
         src/FastNoise.cpp
         src/FastNoise.h
-        src/cavecarver.h
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE glfw glad glm::glm)
 
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/resources $<TARGET_FILE_DIR:${PROJECT_NAME}>/resources)
+add_custom_target(copy_resources ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/resources
+        $<TARGET_FILE_DIR:${PROJECT_NAME}>/resources
+        COMMENT "Copying resources"
+)
+
+add_dependencies(${PROJECT_NAME} copy_resources)

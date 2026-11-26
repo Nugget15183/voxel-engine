@@ -72,6 +72,7 @@ public:
 
     double dt=0.00;
     float fps=0.0f;
+    float time=0.0f; //0 -> 23.9f
 
     float sensitivity = 0.1f;
     FastNoise noise;
@@ -93,13 +94,17 @@ private:
     bool firstMouse = true;
     bool mCaptured = true;
 
-    unsigned int vert_shader=0;
-    unsigned int frag_shader=0;
     unsigned int shader_program=0;
+    unsigned int skybox_shader=0;
+
     unsigned int textureAtlas=0;
     unsigned int viewLoc=0;
     unsigned int projLoc=0;
     unsigned int camPosLoc=0;
+
+    unsigned int skyboxVAO=0;
+    unsigned int skyboxVBO=0;
+    unsigned int skyboxTex=0;
 };
 
 struct object {

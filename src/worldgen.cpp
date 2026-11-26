@@ -7,40 +7,130 @@
 #include "FastNoise.h"
 
 void terrain::carveCaves(Chunk& c, uint32_t worldSeed) {
-    const int R = 6;
-    for (int cx = c.coord.x - R; cx <= c.coord.x + R; cx++) {
-        for (int cz = c.coord.y - R; cz <= c.coord.y + R; cz++) {
-            std::mt19937 rng(worldSeed ^ (cx * 341873128u) ^ (cz * 132897987u));
-            uniform_real_distribution<float> u(0.f, 1.f);
+    constexpr float PI = 3.14159265359f;
+    constexpr int R = 8;
 
-            if (u(rng) > 0.25f) continue;
+    struct Job {
+        glm::vec3 pos;
 
-            glm::vec3 pos(cx*CX + u(rng)*CX, 20 + u(rng)*40, cz*CZ + u(rng)*CZ);
+        float thickness;
+        float yaw;
+        float pitch;
+        float yscale;
 
-            float yaw = u(rng) * 6.2831f, pitch = 0.f;
-            float baseR = 1.5f + u(rng) * 2.f;
-            int len = 80 + (int)(u(rng) * 60);
+        int step;
+        int len;
 
-            for (int i = 0; i < len; i++) {
-                yaw += (u(rng) - 0.5f) * 0.4f;
-                pitch = pitch * 0.9f + (u(rng) - 0.5f) * 0.3f;
-                pos += glm::vec3(cosf(yaw)*cosf(pitch), sinf(pitch), sinf(yaw)*cosf(pitch));
+        bool room;
+    };
 
-                float r = baseR * sinf(3.14159f * i / len) + 0.5f;
+    const int x0 = c.coord.x * CX;
+    const int z0 = c.coord.y * CZ;
 
-                if (pos.x + r < c.coord.x*CX || pos.x - r > (c.coord.x+1)*CX || pos.z + r < c.coord.y*CZ || pos.z - r > (c.coord.y+1)*CZ) continue;
+    std::vector<Job> jobs;
 
-                for (int x = (int)(pos.x - r); x <= (int)(pos.x + r); x++) {
-                    for (int y = (int)(pos.y - r); y <= (int)(pos.y + r); y++) {
-                        for (int z = (int)(pos.z - r); z <= (int)(pos.z + r); z++) {
-                            int lx = x - c.coord.x*CX, lz = z - c.coord.y*CZ;
+    for (int cx=c.coord.x - R; cx<=c.coord.x + R; cx++) {
+        for (int cz=c.coord.y - R; cz<=c.coord.y + R; cz++) {
+            std::mt19937 gen(worldSeed ^ (cx * 341873128u) ^ (cz * 132897987u));
 
-                            if (lx < 0 || lx >= CX || lz < 0 || lz >= CZ || y < 1 || y >= CY) continue;
+            auto f  = [&]() {
+                return std::uniform_real_distribution<float>(0.0f, 1.0f)(gen);
+            };
 
-                            glm::vec3 d = glm::vec3(x, y, z) + 0.5f - pos;
+            auto ri = [&](int n) {
+                return n <= 0 ? 0 : (int)(f() * n);
+            };
 
-                            if (glm::dot(d, d) < r*r && c.blocks[lx + lz*CX + y*CX*CZ] != BEDROCK) {
-                                c.blocks[lx + lz*CX + y*CX*CZ] = AIR;
+            int n = ri(ri(ri(40) + 1) + 1);
+            if (ri(15) != 0) n = 0;
+
+            for (int k = 0; k < n; k++) {
+                float px = cx * CX + ri(CX);
+                float py = ri(ri(120) + 8);
+                float pz = cz * CZ + ri(CZ);
+
+                glm::vec3 start(px, py, pz);
+
+                jobs.clear();
+                int tunnels = 1;
+
+                if (ri(4) == 0) {
+                    float thick = 1.f + f() * 6.f;
+                    float yaw   = f() * 2 * PI;
+                    int len   = 112 - ri(28);
+                    jobs.push_back({start, thick, yaw, 0.f, 0.5f, 0, len, true});
+                    tunnels += ri(4);
+                }
+
+                for (int t = 0; t < tunnels; t++) {
+                    float yaw   = f() * 2 * PI;
+                    float pitch = (f() - 0.5f) * 2.f / 8.f;
+                    float thick = f() * 2.f + f();
+                    if (ri(10) == 0) thick *= f() * f() * 3.f + 1.f;
+                    int len = 112 - ri(28);
+                    jobs.push_back({start, thick, yaw, pitch, 1.f, 0, len, false});
+                }
+
+                while (!jobs.empty()) {
+                    Job j = jobs.back();
+                    jobs.pop_back();
+
+                    float yawVel = 0.f, pitchVel = 0.f;
+                    const bool steep = ri(6) == 0;
+
+                    int step = j.room ? j.len / 2 : j.step;
+                    const int branchAt = ri(j.len / 2) + j.len / 4;
+
+                    for (; step < j.len; step++) {
+                        float hr = 1.5f + sinf(PI * step / j.len) * j.thickness;
+                        float vr = hr * j.yscale;
+                        float cp = cosf(j.pitch);
+
+                        j.pos += glm::vec3(cosf(j.yaw) * cp, sinf(j.pitch), sinf(j.yaw) * cp);
+
+                        j.pitch *= steep ? 0.92f : 0.7f;
+                        j.pitch += pitchVel * 0.1f;
+                        j.yaw   += yawVel * 0.1f;
+                        pitchVel *= 0.9f;
+                        yawVel   *= 0.75f;
+                        pitchVel += (f() - f()) * f() * 2.f;
+                        yawVel   += (f() - f()) * f() * 4.f;
+
+                        if (!j.room && step == branchAt && j.thickness > 1.f) {
+                            float t1 = f() * 0.5f + 0.5f;
+                            float t2 = f() * 0.5f + 0.5f;
+
+                            jobs.push_back({j.pos, t1, j.yaw - PI / 2, j.pitch / 3, 1.f, step, j.len, false});
+                            jobs.push_back({j.pos, t2, j.yaw + PI / 2, j.pitch / 3, 1.f, step, j.len, false});
+
+                            break;
+                        }
+
+                        if (!j.room && ri(4) == 0) continue;
+                        if (j.pos.x + hr < x0 || j.pos.x - hr > x0 + CX || j.pos.z + hr < z0 || j.pos.z - hr > z0 + CZ) continue;
+
+                        int xa = std::max((int)floorf(j.pos.x - hr), x0), xb = std::min((int)floorf(j.pos.x + hr), x0 + CX - 1);
+                        int za = std::max((int)floorf(j.pos.z - hr), z0), zb = std::min((int)floorf(j.pos.z + hr), z0 + CZ - 1);
+                        int ya = std::max((int)floorf(j.pos.y - vr), 1),  yb = std::min((int)floorf(j.pos.y + vr), CY - 1);
+
+                        for (int x = xa; x <= xb; x++) {
+                            float dx = (x + 0.5f - j.pos.x) / hr;
+
+                            for (int z = za; z <= zb; z++) {
+                                float dz = (z + 0.5f - j.pos.z) / hr;
+
+                                if (dx * dx + dz * dz >= 1.f) continue;
+
+                                for (int y = yb; y >= ya; y--) {
+                                    float dy = (y + 0.5f - j.pos.y) / vr;
+
+                                    if (dy <= -0.7f) break;
+
+                                    if (dx * dx + dy * dy + dz * dz < 1.f) {
+                                        int idx = (x - x0) + (z - z0) * CX + y * CX * CZ;
+                                        if (c.blocks[idx] != BEDROCK && c.blocks[idx] != WATER) c.blocks[idx] = AIR;
+                                    }
+                                }
                             }
                         }
                     }

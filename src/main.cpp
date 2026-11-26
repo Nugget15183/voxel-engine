@@ -9,9 +9,8 @@ QOL:
 
 give blocks random Y rotations
 swap lighting system for flood lights
-blocks under water are darker
+blocks underwater are darker
 swap tunnel drills for noise
-optimize things where possible
 animate water
 
 Optimizations:
@@ -34,8 +33,6 @@ Skybox
 clouds
 day/night cycle
 
-Backend:
-fixed physics timestep
 
  */
 
