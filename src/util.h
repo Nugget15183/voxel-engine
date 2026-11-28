@@ -208,6 +208,14 @@ namespace util {
         }
         return v / len;
     }
+
+    inline uint32_t hashVec3(glm::vec3 v, int seed) {
+        uint32_t h = (uint32_t)v.x * 73856093u ^ (uint32_t)v.y * 19349663u * (uint32_t)v.z * 83492791u ^ seed;
+        h ^= h >> 13;
+        h *= 0x5bd1e995u;
+        h ^= h >> 15;
+        return h;
+    }
 };
 
 #endif //VOXEL_ENGINE_UTIL_H

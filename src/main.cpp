@@ -7,10 +7,8 @@
 /*
 QOL:
 
-give blocks random Y rotations
 swap lighting system for flood lights
 blocks underwater are darker
-swap tunnel drills for noise
 animate water
 
 Optimizations:
@@ -29,10 +27,7 @@ main menu
 biomes (+temperature system)
 trees (extra generation pass after chunks are generated)
 ore veins
-Skybox
 clouds
-day/night cycle
-
 
  */
 

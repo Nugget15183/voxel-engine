@@ -10,9 +10,14 @@ in vec3 FragPos;
 uniform sampler2D ourTexture;
 uniform vec3 camPosition;
 
-vec3 fogColor = vec3(0.52f, 0.81f, 0.92f);
 float fdensity = .006f;
 bool doFog = true;
+
+vec3 skyGrad(vec3 dir) {
+    vec3 horiz = vec3(0.75, 0.88, 0.95);
+    vec3 zeni  = vec3(0.25, 0.55, 0.90);
+    return mix(horiz, zeni, clamp(dir.y, 0.0f, 1.0f));
+}
 
 void main()
 {
@@ -22,14 +27,15 @@ void main()
     if(col.a<0.01) discard;
 
     if(doFog){
-        float distToCam = length(FragPos-camPosition);
+        vec3 toFrag = FragPos - camPosition;
+        float distToCam = length(toFrag);
+
+        vec3 fogCol = skyGrad(toFrag/distToCam);
 
         float factor = exp(-pow((distToCam * fdensity), 5.0f));
         factor = clamp(factor, 0.0f, 1.0f);
 
-        vec3 finalCol = mix(fogColor, col.rgb, factor);
-
-        FragColor=vec4(finalCol, col.a);
+        FragColor=vec4(mix(fogCol, col.rgb, factor), col.a);
     } else {
         FragColor=col;
     }

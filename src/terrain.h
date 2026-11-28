@@ -24,6 +24,7 @@ static TerrainParams params = TerrainParams();
 constexpr int ATLAS_TILES = 16;
 constexpr float TILE = 1.0f/ATLAS_TILES;//size of each tile
 constexpr int CX = 16, CY = 128, CZ = 16;
+constexpr int LW = CX * 3, LD = CZ * 3;
 static const glm::ivec3 DIR[6] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 
 //+X, -X, +Y, -Y, +Z, -Z
@@ -56,6 +57,24 @@ struct BlockInfo {
     bool opaque; //water, glass
     float alpha;
     int tex[6][2];//per face x,y texcoords
+};
+
+struct LightField {
+    std::vector<uint8_t> blocks = std::vector<uint8_t>(LW * CY * LD);
+    std::vector<uint8_t> light = std::vector<uint8_t>(LW * CY * LD);
+
+    static int idx(int x, int y, int z) {return x + z * LW + y * LW * LD;}
+
+    BlockType blockAt(int x, int y, int z) const {
+        if (y<0||y>=CY)return AIR;
+        return (BlockType) blocks[idx(x,y,z)];
+    }
+
+    int lightAt(int x, int y, int z) const {
+        if (y<0) return 0;
+        if (y>CY) return 15;
+        return light[idx(x,y,z)];
+    }
 };
 
 struct Chunk {
@@ -109,7 +128,7 @@ inline uint64_t chunkKey(int x, int z) {
 int heightAt(int wx, int wz, const TerrainParams& p, FastNoise* noise);
 BlockType blockFor(int x, int y, int z, int surfaceH, const TerrainParams& p);
 
-inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 base, int tx, int ty, float depth, glm::vec3 tint = {1,1,1}, float alpha = 1.0f) {
+inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 base, int tx, int ty, float depth, glm::vec3 tint = {1,1,1}, float alpha = 1.0f, int rot = 0) {
     UVRect uv = tileUV(tx, ty);
 
     float u[4] = {uv.u0, uv.u1, uv.u1, uv.u0};
@@ -119,11 +138,12 @@ inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, i
 
     unsigned int start = verts.size()/11;
     for (int i=0; i<4; i++) {
+        int j = (i + rot) & 3;
         verts.push_back(base.x+FACE[face][i][0]);
         verts.push_back(base.y+FACE[face][i][1]);
         verts.push_back(base.z+FACE[face][i][2]);
-        verts.push_back(u[i]);
-        verts.push_back(v[i]);
+        verts.push_back(u[j]);
+        verts.push_back(v[j]);
         verts.push_back(tint.r);
         verts.push_back(tint.g);
         verts.push_back(tint.b);

@@ -194,8 +194,14 @@ void engine::render() {
     glDisable(GL_CULL_FACE);
 
     glUseProgram(skybox_shader);
+
+    float angle = (time/24.0f)*glm::two_pi<float>();
+    glm::mat3 skyrot = glm::mat3(glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0, 0, 1)));
+
+    glUniformMatrix3fv(glGetUniformLocation(skybox_shader, "rot"), 1, GL_FALSE, glm::value_ptr(skyrot));
     glUniformMatrix4fv(glGetUniformLocation(skybox_shader, "view"), 1, GL_FALSE, glm::value_ptr(glm::mat4(glm::mat3(view))));
     glUniformMatrix4fv(glGetUniformLocation(skybox_shader, "projection"), 1, GL_FALSE, glm::value_ptr(proj));
+    glUniform1f(glGetUniformLocation(skybox_shader, "time"), time);
 
     glBindVertexArray(skyboxVAO);
     glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTex);
@@ -274,7 +280,9 @@ void engine::update() {
     float now = (float) glfwGetTime();
     dt = now - lastframe;
 
-    time += dt * 60.0 / 3600.0f;
+    float speed = 60.0f;
+    time += (float)dt * speed / 3600.0f;
+    time = fmod(time, 24.0f);
 
     this->t->updateAround(this, this->c->pos, 2);
     this->t->remeshDirty(this, 2);

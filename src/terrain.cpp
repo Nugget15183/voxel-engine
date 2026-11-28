@@ -17,47 +17,110 @@ int floor_div(int a, int b) {
     return res;
 }
 
-template <class NeighborFn>
-static void buildMeshData(const Chunk& c, NeighborFn neighborAt, Meshdata& out) {
-    glm::ivec2 pos = c.coord;
+static void compLight(const Chunk* nb[3][3], LightField& lf) {
+    std::fill(lf.blocks.begin(), lf.blocks.end(), (uint8_t)AIR);
 
-    //create a heightmap for lighting calcs
-    int heightmap[CX][CZ];
-    for (int x = 0; x < CX; x++)
-        for (int z = 0; z < CZ; z++) {
-            int h = 0;
-            for (int y = CY - 1; y >= 0; y--) {
-                BlockType b = (BlockType)c.get(x, y, z);
-                if (b != AIR && blockInfo(b).opaque) { h = y; break; }
-            }
-            heightmap[x][z] = h;
-        }
+    for (int cx=0; cx < 3; cx++) {
+        for (int cz=0; cz < 3; cz++) {
+            const Chunk* c = nb[cx][cz];
 
-    //compute neighbor lighting values for sampling
-    float lighting[CX][CZ];
-    for (int x = 0; x < CX; x++)
-        for (int z = 0; z < CZ; z++) {
-            float sum =0.0f;
-            int count = 0;
+            if (!c) continue;
 
-            //loop thru touching blocks
-            for (int dx=-1; dx<=1; dx++) {
-                for (int dz=-1; dz<=1; dz++) {
-                    int nx = x + dx;
-                    int nz = z + dz;
-
-                    if (nx <= 0 || nx >= CX || nz <= 0 ||nz >= CZ) continue;
-
-                    sum+=(float)heightmap[nx][nz];
-                    count++;
+            for (int y=0; y < CY; y++) {
+                for (int z=0; z < CZ; z++) {
+                    memcpy(&lf.blocks[LightField::idx(cx * CX, y, cz * CZ + z)], &c->blocks[z * CX + y * CX * CZ], CX);
                 }
             }
-
-            lighting[x][z] = sum/count;
         }
+    }
 
-    for (int x = 0; x < CX; x++)
-        for (int y = 0; y < CY; y++)
+    int top =0;
+    for (int z=0; z < LD; z++) {
+        for (int x=0; x < LW; x++) {
+            int l = 15;
+            bool found = false;
+
+            for (int y=CY-1; y >= 0; y--) {
+                int i = LightField::idx(x, y, z);
+                BlockType b = (BlockType)lf.blocks[i];
+
+                if (blockInfo(b).opaque) {
+                    if (!found) {
+                        found = true;
+                        top=std::max(top,y);
+                    }
+                    l=0;
+                }
+
+                lf.light[i] = (uint8_t)l;
+                if (b==WATER) {
+                    l = std::max(0, l - 3);
+                }
+            }
+        }
+    }
+
+    static thread_local std::vector<int> q;
+    q.clear();
+
+    static const int HD[4][2] = {{1,0}, {-1,0}, {0,1}, {0,-1}};
+    int yMax = std::min(top + 1, CY - 1);
+
+    for (int y=0; y<=yMax; y++) {
+        for (int z=1; z<LD-1; z++) {
+            for (int x=1; x<LW; x++) {
+                int i = LightField::idx(x, y, z);
+                int l = lf.light[i];
+
+                if (l<=1)continue;
+
+                for (auto& d : HD) {
+                    int ni = LightField::idx(x+d[0], y, z+d[1]);
+                    if (!blockInfo((BlockType)lf.blocks[ni]).opaque && lf.light[ni] < l - 1) {
+                        q.push_back(i);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    for (size_t head=0; head<q.size(); head++) {
+        int i = q[head];
+        int l = lf.light[i];
+
+        if (l<=1) continue;
+
+        int x = i % LW;
+        int z = (i / LW) % LD;
+        int y = i / (LW * LD);
+
+        for (int d=0; d<6; d++) {
+            int nx = x + DIR[d].x;
+            int ny = y + DIR[d].y;
+            int nz = z + DIR[d].z;
+
+            if (nx < 0 || nx >= LW || ny < 0 || ny >= CY || nz < 0 || nz >= LD) continue;
+
+            int ni = LightField::idx(nx, ny, nz);
+            BlockType b = (BlockType)lf.blocks[ni];
+
+            if (blockInfo(b).opaque) continue;
+
+            int nl = l - (b == WATER ? 3 : 1);
+            if (nl > lf.light[ni]) {
+                lf.light[ni] = (uint8_t)nl;
+                q.push_back(ni);
+            }
+        }
+    }
+}
+
+static void buildMeshData(const Chunk& c, const LightField& lf, Meshdata& out) {
+    glm::ivec2 pos = c.coord;
+
+    for (int x = 0; x < CX; x++) {
+        for (int y = 0; y < CY; y++) {
             for (int z = 0; z < CZ; z++) {
                 BlockType t = (BlockType)c.get(x, y, z);
                 if (t == AIR) continue;
@@ -66,8 +129,7 @@ static void buildMeshData(const Chunk& c, NeighborFn neighborAt, Meshdata& out) 
                 for (int f = 0; f < 6; f++) {
                     glm::ivec3 n = glm::ivec3(x, y, z) + DIR[f];
 
-                    BlockType nt = Chunk::inBounds(n.x, n.y, n.z) ? (BlockType)c.get(n.x, n.y, n.z) : neighborAt(n.x + CX*pos.x, n.y, n.z + CZ*pos.y);
-
+                    BlockType nt = lf.blockAt(n.x + CX, n.y, n.z + CZ);
                     if (nt != AIR && (blockInfo(nt).opaque || nt == t)) continue;
 
                     glm::vec3 tint = {1, 1, 1};
@@ -78,13 +140,18 @@ static void buildMeshData(const Chunk& c, NeighborFn neighborAt, Meshdata& out) 
                     if (t == GRASS && f == 2) tint = {0.65f, 0.95f, 0.50f};
                     if (t == WATER && f == 2) tint = {0.0f, 0.0f, 1.0f};
 
-                    int nx = glm::clamp(n.x, 0, CX-1);
-                    int nz = glm::clamp(n.z, 0, CZ-1);
-                    float depth = glm::clamp(lighting[nx][nz]-(float)n.y, 0.0f, 15.0f);
+                    int rot = 0;
 
-                    addFace(V, I, f, base, info.tex[f][0], info.tex[f][1], depth, tint, info.alpha);
+                    if ((f==2 || f==3) && t != WATER) {
+                        rot = util::hashVec3(glm::vec3(x+CX*pos.x, y, z+CZ*pos.y), params.seed) & 3;
+                    }
+
+                    int L = lf.lightAt(n.x+CX, n.y, n.z+CZ);
+                    addFace(V, I, f, base, info.tex[f][0], info.tex[f][1], 15.0f - L, tint, info.alpha, rot);
                 }
             }
+        }
+    }
 }
 
 //uploads the mesh to be rendered
@@ -117,8 +184,18 @@ BlockType terrain::getBlock(int wx, int y, int wz) {
 
 //creates opaque and transparent vertices and indicies
 void terrain::meshChunk(engine* e, Chunk& c) {
+    const Chunk* nb[3][3];
+    for (int dx = -1; dx <= 1; dx++) {
+        for (int dz = -1; dz <= 1; dz++) {
+            nb[dx+1][dz+1] = getChunk(c.coord.x + dx, c.coord.y + dz);
+        }
+    }
+
+    static thread_local LightField lf;
+    compLight(nb, lf);
+
     Meshdata m;
-    buildMeshData(c, [this](int x,int y,int z) {return getBlock(x, y, z);}, m);
+    buildMeshData(c, lf, m);
     uploadMesh(e, c, m);
 }
 
@@ -135,15 +212,26 @@ ChunkResult terrain::buildChunkData(glm::ivec2 pos) {
 //updates chunks waiting to be updated
 void terrain::remeshDirty(engine* e, size_t maxPerCall) {
     size_t done = 0;
+
     while (!dirty_chunks.empty() && done < maxPerCall) {
         Chunk* c = dirty_chunks.back();
         dirty_chunks.pop_back();
+
         if (!c->dirty) continue;
-        if (!getChunk(c->coord.x-1, c->coord.y) || !getChunk(c->coord.x+1, c->coord.y) ||
-            !getChunk(c->coord.x, c->coord.y-1) || !getChunk(c->coord.x, c->coord.y+1)) {
-            c->dirty = false;   // gets remarked when the missing neighbor arrives
-            continue;
+
+        bool ready = true;
+        for (int dx = -1; dx <= 1 && ready; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!getChunk(c->coord.x + dx, c->coord.y + dz)) {
+                    ready = false; break;
+                }
             }
+        }
+
+        if (!ready) {
+            c->dirty = false; continue;
+        }
+
         meshChunk(e, *c);
         done++;
     }
@@ -263,11 +351,13 @@ void terrain::updateAround(engine* e, const glm::vec3& camPos, int maxLoads) {
             Chunk* n = getChunk(cx, cz);
             if (n && !n->meshed && !n->dirty) { n->dirty = true; dirty_chunks.push_back(n); }
         };
-        mark(raw->coord.x, raw->coord.y);
-        mark(raw->coord.x - 1, raw->coord.y);
-        mark(raw->coord.x + 1, raw->coord.y);
-        mark(raw->coord.x, raw->coord.y - 1);
-        mark(raw->coord.x, raw->coord.y + 1);
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                mark(raw->coord.x + dx, raw->coord.y + dz);
+            }
+        }
+
         uploaded++;
     }
 }
