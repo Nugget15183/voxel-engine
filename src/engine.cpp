@@ -13,20 +13,32 @@ void loadTerrain(engine *e) {
     float start = (float) glfwGetTime();
     log(util::INFO, "Generating terrain...");
 
-    //wait till the starting chunk is loaded
+    //wait till the starting chunks are loaded
     int ccx = (int) floor(e->c->pos.x / CX);
     int ccz = (int) floor(e->c->pos.z / CZ);
 
-    int spawnChunkRadius = 16;
-
-    auto chunkExists = [&](int x, int z) {
-        return e->t->getChunk(x, z) != nullptr;
+    auto ringLoaded = [&](int cx, int cz) {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                if (!e->t->getChunk(cx + dx, cz + dz)) return false;
+        return true;
     };
 
-    //todo: make sure every chunk within spawnchunkradius is loaded
-    while (!chunkExists(ccx, ccz)) {
+    while (!ringLoaded(ccx, ccz)) {
         e->t->updateAround(e, e->c->pos, 4);
         this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    if (!e->freeFlight) {
+        int sx = ccx * CX + CX / 2, sz = ccz * CZ + CZ / 2;
+        for (int y = CY - 2; y >= 0; y--) {
+            if (e->t->collidable(sx, y, sz) && !e->t->collidable(sx, y + 1, sz) && !e->t->collidable(sx, y + 10, sz)) {
+                e->plr.pos = {sx + 0.5f, (float)y + 1.0f, sz + 0.5f};
+                break;
+            }
+        }
+        e->plr.prevPos = e->plr.pos;
+        e->c->pos = e->plr.eye();
     }
 
     log(util::INFO, "First chunk ready after " + std::to_string(glfwGetTime() - start) + "s");
@@ -65,37 +77,40 @@ void engine::setWindowCallbacks() {
 
 void engine::handleKeyInput() {
     static bool lesc = false;
-    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS && !lesc) {
-        auto *e = static_cast<engine *>(glfwGetWindowUserPointer(window));
+    bool escDown = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
 
-        e->mCaptured = !e->mCaptured;
-
-        if (e->mCaptured) {
-            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-        } else {
-            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-        }
-        lesc = true;
-    } else {
-        lesc = false;
+    if (escDown && !lesc) {
+        mCaptured = !mCaptured;
+        glfwSetInputMode(window, GLFW_CURSOR, mCaptured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
     }
+    lesc = escDown;
 
-    float speed = c->speed * (float) dt;
+    if (freeFlight) {
+        float speed = c->speed * (float) dt;
 
-    glm::vec3 front = c->front();
-    glm::vec3 right = glm::normalize(glm::cross(front, glm::vec3(0.0f, 1.0f, 0.0f)));
+        glm::vec3 front = c->front();
+        glm::vec3 right = glm::normalize(glm::cross(front, glm::vec3(0.0f, 1.0f, 0.0f)));
 
-    glm::vec2 movedir = {0, 0};
+        glm::vec2 movedir = {0, 0};
 
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) movedir.y += 1.0f;
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) movedir.y -= 1.0f;
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) movedir.x += 1.0f;
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) movedir.x -= 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) movedir.y += 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) movedir.y -= 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) movedir.x += 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) movedir.x -= 1.0f;
 
-    movedir = util::safeNormalize(movedir);
+        movedir = util::safeNormalize(movedir);
 
-    c->pos += front * (movedir.y * speed);
-    c->pos -= right * (movedir.x * speed);
+        c->pos += front * (movedir.y * speed);
+        c->pos -= right * (movedir.x * speed);
+    } else {
+        inpt.move = {0,0};
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) inpt.move.y += 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) inpt.move.y -= 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) inpt.move.x += 1.0f;
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) inpt.move.x -= 1.0f;
+        inpt.jump = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
+        inpt.sprint = glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS;
+    }
 }
 
 int engine::init() {
@@ -139,6 +154,7 @@ int engine::init() {
     projLoc = glGetUniformLocation(shader_program, "proj");
     camPosLoc = glGetUniformLocation(shader_program, "camPosition");
     originLoc = glGetUniformLocation(shader_program, "chunkOrigin");
+    timeLoc = glGetUniformLocation(shader_program, "time");
 
     skyboxTex = util::loadCubemap({
         "resources/textures/blank.png",
@@ -188,7 +204,7 @@ void engine::render() {
     glm::mat4 proj = glm::perspective(glm::radians(70.0f), (float) winSize[0] / (float) winSize[1], 0.1f, 10000.0f);
 
     //view matrix
-    glm::mat4 view = c->view();
+    glm::mat4 view = c->view();;
 
     c->frustum.update(proj, view);
 
@@ -220,6 +236,8 @@ void engine::render() {
     glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
     glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(proj));
     glUniform3fv(camPosLoc, 1, glm::value_ptr(c->pos));
+    glUniform1f(timeLoc, time);
+
     // opaque pass
     for (auto &[id, o]: opaqueRenderables) {
         if (o.hasBounds && !c->frustum.instersects(o.boundsMin, o.boundsMax)) continue;
@@ -279,21 +297,43 @@ void engine::removeTRenderable(int id) {
 }
 
 void engine::update() {
+    float now = (float) glfwGetTime();
+    dt = now - lastframe;
+
     handleKeyInput();
 
     if (glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED) {
         firstMouse = true;
     }
 
-    float now = (float) glfwGetTime();
-    dt = now - lastframe;
-
-    float speed = 3600.0f;
+    float speed = 60.0f;
     time += (float)dt * speed / 3600.0f;
     time = fmod(time, 24.0f);
 
     this->t->updateAround(this, this->c->pos, 2);
     this->t->remeshDirty(this, 2);
+
+    if (!freeFlight) {
+        const float STEP = 1.0f / 60.0f;
+        physAcc += std::min((float)dt, 0.1f);
+
+        while (physAcc >= STEP) {
+            plr.update(*t, inpt, c->rot.y, STEP);
+            physAcc -= STEP;
+        }
+
+        float a = physAcc / STEP;
+
+        c->pos = glm::mix(plr.prevPos, plr.pos, a) + glm::vec3(0, plr.EYE, 0);
+
+        float walk = glm::mix(plr.prevWalkDist, plr.walkDist, a);
+        float bob  = glm::mix(plr.prevBob, plr.bob, a);
+        float s  = std::sin(walk * 3.14159265f);
+        float c2 = std::cos(walk * 3.14159265f);
+
+        c->bobOffset = { s * bob * 0.05f, -std::abs(c2) * bob * 0.10f };
+        c->roll = s * bob * 0.5f;
+    }
 
     if (lastfpsUpdate + 1 < now) {
         fps = framecount;

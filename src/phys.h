@@ -1,26 +1,44 @@
+//
+// Created by conte on 11/29/2026.
+//
+
 #ifndef VOXEL_ENGINE_PHYS_H
 #define VOXEL_ENGINE_PHYS_H
+#include "glm/glm.hpp"
 
-#include <glm/glm.hpp>
+class terrain;
 
 namespace phys {
-    class AABB {
+    struct Input {
+        glm::vec2 move = {0,0};
+        bool jump = false;
+        bool sprint = false;
+    };
+
+    class player {
     public:
-        AABB(glm::vec3 a, glm::vec3 b) {
-            bounds = {
-                {a.x, a.y, a.z},
-                {b.x, a.y, a.z},
-                {a.x, b.y, a.z},
-                {a.x, a.y, b.z},
-                {b.x, b.y, a.z},
-                {a.x, b.y, b.z},
-                {b.x, a.y, b.z},
-                {b.x, b.y, b.z},
-            };
+        static constexpr float W = 0.6f, H = 1.8f, EYE = 1.62f;
+
+        glm::vec3 pos = {0,0,0};
+        glm::vec3 vel = {0,0,0};
+        glm::vec3 prevPos = {0,0,0};
+
+        float walkDist = 0.0f;
+        float prevWalkDist = 0.0f;
+        float bob = 0.0f;
+        float prevBob = 0.0f;
+
+        bool onGround = false;
+
+        glm::vec3 eye() const {
+            return pos + glm::vec3(0,EYE,0);
         }
 
-        glm::vec3 bounds[8];
+        void update(terrain &t, const Input &in, float yawDeg, float dt);
+    private:
+        void moveAxis(terrain &t, int axis, float delta);
     };
-}
+};
 
-#endif
+
+#endif //VOXEL_ENGINE_PHYS_H

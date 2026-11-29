@@ -6,6 +6,7 @@
 
 #include "engine.h"
 #include "worldgen.h"
+#include "util.h"
 
 int floor_div(int a, int b) {
     int res = a / b;
@@ -259,6 +260,13 @@ ChunkResult terrain::buildChunkData(glm::ivec2 pos) {
     return r;
 }
 
+bool terrain::collidable(int x, int y, int z) {
+    if (y < 0 || y >= CY) return false;
+    int cx = floor_div(x, CX), cz = floor_div(z, CZ);
+    Chunk* c = getChunk(cx, cz);
+    if (!c) return true;
+    return blockInfo((BlockType)c->get(x - cx * CX, y, z - cz * CZ)).solid;
+}
 //updates chunks waiting to be updated
 void terrain::remeshDirty(engine* e, size_t maxPerCall) {
     applyMeshResults(e, 16);

@@ -29,6 +29,8 @@ add_executable(${PROJECT_NAME}
         src/phys.h
         src/FastNoise.cpp
         src/FastNoise.h
+        src/phys.cpp
+        src/phys.h
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)

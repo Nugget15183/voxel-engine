@@ -277,6 +277,8 @@ public:
     void dispatchMesh(Chunk& c);
     void applyMeshResults(engine* e, int maxUploads);
 
+    bool collidable(int x, int y, int z);
+
     TerrainParams params;
     std::vector<Chunk*> dirty_chunks;
 private:

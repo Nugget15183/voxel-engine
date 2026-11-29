@@ -11,11 +11,31 @@ out vec3 FragPos;
 uniform mat4 view;
 uniform mat4 proj;
 uniform vec3 chunkOrigin;
+uniform float time;
 
 const float TILE = 1.0f/16.0f;
+const int KEYS = 8;
+
+const float T[KEYS]   = float[KEYS](0.0f, 4.0f, 6.0f, 8.0f, 16.0f, 18.0f, 20.0f, 24.0f);
+const float DAY[KEYS] = float[KEYS](1.0f, 1.0f, 0.65f, 0.12f, 0.12f, 0.65f, 1.0f, 1.0f);
+
 
 //                                +X,   -X,  +Y,    -Y,   +Z,   -Z
 const float shades[6] = float[6](0.6f, 0.6f, 1.0f, 0.5f, 0.8f, 0.8f);
+
+float daylight() {
+    float t = mod(time, 24.0f);
+
+    int i=0;
+    for(int k=0; k < KEYS - 2; k++){
+        if(t >= T[k + 1]){
+            i = k + 1;
+        }
+    }
+
+    float f = smoothstep(0.0f, 1.0f, (t - T[i]) / (T[i + 1] - T[i]));
+    return mix(DAY[i], DAY[i + 1], f);
+}
 
 void main()
 {
@@ -43,6 +63,6 @@ void main()
 
     TexCoord = vec2((tx+ub)*TILE, 1.0f - (ty + 1.0f - vb) * TILE);
 
-    float finalTint = max((light/15.0f)*shades[normal], 0.05f);
-    Tint = vec4(tint*finalTint,alpha);
+    float finalTint = max((light / 15.0f) * shades[normal] * daylight(), 0.03f);
+    Tint = vec4(tint * finalTint, alpha);
 }

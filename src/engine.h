@@ -7,16 +7,13 @@
 #include "glad/glad.h"
 #include "GLFW/glfw3.h"
 
-#include "util.h"
-
 #include "glm/glm.hpp"
 #include "glm/ext/matrix_clip_space.hpp"
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/gtc/type_ptr.hpp"
 #include "terrain.h"
 #include "FastNoise.h"
-
-//comment
+#include "phys.h"
 
 struct object;
 
@@ -57,7 +54,9 @@ struct Frustum {
 struct camera {
     glm::vec3 pos={0,0,0};
     glm::vec2 rot={0,0.0f};//pitch, yaw
+    glm::vec2 bobOffset = {0, 0};
 
+    float roll = 0.0f;
     float speed = 100.0f;
 
     glm::vec3 front() {
@@ -71,7 +70,11 @@ struct camera {
     }
 
     glm::mat4 view() {
-        return glm::lookAt(pos, pos + front(), {0,1,0});
+        glm::vec3 f = front();
+        glm::vec3 right = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
+        glm::vec3 eyePos = pos + right * bobOffset.x + glm::vec3(0, bobOffset.y, 0);
+        glm::vec3 up = glm::rotate(glm::mat4(1.0f), glm::radians(roll), f) * glm::vec4(0, 1, 0, 0);
+        return glm::lookAt(eyePos, eyePos + f, up);
     }
 
     Frustum frustum;
@@ -117,6 +120,9 @@ public:
     vector<double> mousePos = {0,0};
 
     unsigned int originLoc=0;
+
+    bool freeFlight = false;
+    phys::player plr;
 private:
     float lastframe = 0.0f;
     float lastfpsUpdate = (float)glfwGetTime();
@@ -139,10 +145,14 @@ private:
     unsigned int viewLoc=0;
     unsigned int projLoc=0;
     unsigned int camPosLoc=0;
+    unsigned int timeLoc=0;
 
     unsigned int skyboxVAO=0;
     unsigned int skyboxVBO=0;
     unsigned int skyboxTex=0;
+
+    phys::Input inpt;
+    float physAcc = 0.0f;
 };
 
 struct object {
