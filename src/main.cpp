@@ -9,10 +9,6 @@ QOL:
 
 animate water
 
-Optimizations:
-frustum culling
-compress vertex sizes
-
 Content:
 
 survival mode

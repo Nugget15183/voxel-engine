@@ -100,7 +100,7 @@ struct Chunk {
 };
 
 struct ChunkCoord {int x,y;};
-struct Meshdata {std::vector<float> opaqueVerts, transparentVerts; std::vector<unsigned int> opaqueIdx, transparentIdx;};
+struct Meshdata {std::vector<uint32_t> opaqueVerts, transparentVerts; std::vector<unsigned int> opaqueIdx, transparentIdx;};
 struct ChunkResult {ChunkCoord coord;  std::unique_ptr<Chunk> chunk; Meshdata mesh;};
 struct MeshJob {glm::ivec2 coord; uint32_t version; std::unique_ptr<LightField> lf;};
 struct MeshResult {glm::ivec2 coord; uint32_t version; Meshdata mesh;};
@@ -133,30 +133,28 @@ inline uint64_t chunkKey(int x, int z) {
 int heightAt(int wx, int wz, const TerrainParams& p, FastNoise* noise);
 BlockType blockFor(int x, int y, int z, int surfaceH, const TerrainParams& p);
 
-inline void addFace(std::vector<float>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 base, int tx, int ty, float depth, glm::vec3 tint = {1,1,1}, float alpha = 1.0f, int rot = 0) {
-    UVRect uv = tileUV(tx, ty);
+inline void addFace(std::vector<uint32_t>& verts, std::vector<unsigned int>& idx, int face, glm::vec3 local, int tx, int ty, int light, glm::vec3 tint = {1,1,1}, float alpha = 1.0f, int rot = 0) {
+    auto q8 = [](float v) {
+        return (uint32_t)(glm::clamp(v, 0.0f, 1.0f) * 255.f + 0.5f);
+    };
 
-    float u[4] = {uv.u0, uv.u1, uv.u1, uv.u0};
-    float v[4] = {uv.v0, uv.v0, uv.v1, uv.v1};
+    uint32_t a5 = (uint32_t)(glm::clamp(alpha, 0.0f, 1.0f) * 31.f + 0.5f);
+    uint32_t w1 = (uint32_t)tx | ((uint32_t)ty << 4) | (q8(tint.r)<<8) | (q8(tint.g) << 16) | (q8(tint.b) << 24);
 
-    float llevel = abs(15-depth);
+    unsigned int start = verts.size()/2;
+    for (int i=0; i < 4; i++) {
+        uint32_t px = local.x + (int)FACE[face][i][0];
+        uint32_t py = local.y + (int)FACE[face][i][1];
+        uint32_t pz = local.z + (int)FACE[face][i][2];
+        uint32_t corner = (i + rot) & 3;
 
-    unsigned int start = verts.size()/11;
-    for (int i=0; i<4; i++) {
-        int j = (i + rot) & 3;
-        verts.push_back(base.x+FACE[face][i][0]);
-        verts.push_back(base.y+FACE[face][i][1]);
-        verts.push_back(base.z+FACE[face][i][2]);
-        verts.push_back(u[j]);
-        verts.push_back(v[j]);
-        verts.push_back(tint.r);
-        verts.push_back(tint.g);
-        verts.push_back(tint.b);
-        verts.push_back(alpha);
-        verts.push_back((float)face);
-        verts.push_back(llevel);
+        uint32_t w0 = px | (py << 5) | (pz << 13) | ((uint32_t)face << 18) | ((uint32_t)(light & 15) << 21) | (corner << 25) | (a5 << 27);
+
+        verts.push_back(w0);
+        verts.push_back(w1);
     }
-    idx.insert(idx.end(), { start, start+1, start+2, start+2, start+3, start });
+
+    idx.insert(idx.end(), {start, start+1, start+2, start+2, start+3, start});
 }
 
 //classes
@@ -271,7 +269,6 @@ public:
     void updateAround(engine* e, const glm::vec3& camPos, int maxLoads);
     void unloadChunk(engine* e, glm::ivec2 pos);
     void buildChunk(engine* e, glm::ivec2 pos);
-    void meshChunk(engine* e, Chunk& c);
     void remeshDirty(engine* e, size_t maxPerCall = 4);
     void generateChunk(Chunk &c, FastNoise *n) const;
     void uploadMesh(engine* e, Chunk& c, Meshdata& m); //main thread only

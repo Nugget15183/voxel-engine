@@ -138,6 +138,7 @@ int engine::init() {
     viewLoc = glGetUniformLocation(shader_program, "view");
     projLoc = glGetUniformLocation(shader_program, "proj");
     camPosLoc = glGetUniformLocation(shader_program, "camPosition");
+    originLoc = glGetUniformLocation(shader_program, "chunkOrigin");
 
     skyboxTex = util::loadCubemap({
         "resources/textures/blank.png",

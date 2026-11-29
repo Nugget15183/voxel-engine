@@ -130,7 +130,6 @@ static void buildMeshData(glm::ivec2 pos, const LightField& lf, Meshdata& out) {
                     if (nt != AIR && (blockInfo(nt).opaque || nt == t)) continue;
 
                     glm::vec3 tint = {1, 1, 1};
-                    glm::vec3 base = {(float)(x + CX*pos.x), (float)y, (float)(z + CZ*pos.y)};
                     auto& V = info.opaque ? out.opaqueVerts : out.transparentVerts;
                     auto& I = info.opaque ? out.opaqueIdx   : out.transparentIdx;
 
@@ -144,7 +143,7 @@ static void buildMeshData(glm::ivec2 pos, const LightField& lf, Meshdata& out) {
                     }
 
                     int L = lf.lightAt(n.x+CX, n.y, n.z+CZ);
-                    addFace(V, I, f, base, info.tex[f][0], info.tex[f][1], 15.0f - L, tint, info.alpha, rot);
+                    addFace(V, I, f, {x,y,z}, info.tex[f][0], info.tex[f][1], L, tint, info.alpha, rot);
                 }
             }
         }
@@ -218,11 +217,14 @@ void terrain::uploadMesh(engine* e, Chunk& c, Meshdata& m) {
     glm::vec3 bmin = {(float)(pos.x * CX), 0.0f, (float)(pos.y * CZ)};
     glm::vec3 bmax = {(float)(pos.x * CX + CX), (float)CY, (float)(pos.y * CZ + CZ)};
 
+    glm::vec3 origin = {(float)(pos.x * CX), 0.f, (float)(pos.y * CZ)};
+
     if (!m.opaqueVerts.empty()) {
         object o(e, false, std::move(m.opaqueVerts), std::move(m.opaqueIdx));
         o.boundsMin = bmin;
         o.boundsMax = bmax;
         o.hasBounds = true;
+        o.pos = origin;
         c.renderId = e->submitOpaqueRenderable(std::move(o));
     }
     if (!m.transparentVerts.empty()) {
@@ -231,6 +233,7 @@ void terrain::uploadMesh(engine* e, Chunk& c, Meshdata& m) {
         o.boundsMin = bmin;
         o.boundsMax = bmax;
         o.hasBounds = true;
+        o.pos = origin;
         c.waterRenderId = e->submitTRenderable(std::move(o));
     }
     c.meshed=true;
@@ -245,22 +248,6 @@ BlockType terrain::getBlock(int wx, int y, int wz) {
     return (BlockType)c->get(wx - cx*CX, y, wz - cz*CZ);
 }
 
-//creates opaque and transparent vertices and indicies
-void terrain::meshChunk(engine* e, Chunk& c) {
-    const Chunk* nb[3][3];
-    for (int dx = -1; dx <= 1; dx++) {
-        for (int dz = -1; dz <= 1; dz++) {
-            nb[dx+1][dz+1] = getChunk(c.coord.x + dx, c.coord.y + dz);
-        }
-    }
-
-    static thread_local LightField lf;
-    compLight(lf);
-
-    Meshdata m;
-    buildMeshData({c.coord.x, c.coord.y}, lf, m);
-    uploadMesh(e, c, m);
-}
 
 //builds chunk data
 ChunkResult terrain::buildChunkData(glm::ivec2 pos) {

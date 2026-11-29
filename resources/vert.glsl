@@ -1,10 +1,6 @@
 #version 330 core
-layout (location = 0) in vec3 aPos;
-layout (location = 1) in vec2 aTexCoord;
-layout (location = 2) in vec3 aTint;
-layout (location = 3) in float aAlpha;
-layout (location = 4) in float aNormal;//+X, -X, +Y, -Y, +Z, -Z
-layout (location = 5) in float aLightLevel;//1-15
+layout (location = 0) in uint aData0;
+layout (location = 1) in uint aData1;
 
 //comment
 
@@ -14,27 +10,39 @@ out vec3 FragPos;
 
 uniform mat4 view;
 uniform mat4 proj;
+uniform vec3 chunkOrigin;
+
+const float TILE = 1.0f/16.0f;
 
 //                                +X,   -X,  +Y,    -Y,   +Z,   -Z
 const float shades[6] = float[6](0.6f, 0.6f, 1.0f, 0.5f, 0.8f, 0.8f);
 
-float map(float val, float imax, float imin, float omax, float omin) {
-    return clamp(omin+((omax-omin)/(imax-imin))*(val-imin),omin,omax);
-}
-
 void main()
 {
-    gl_Position = proj * view  * vec4(aPos, 1.0f);
-    TexCoord = vec2(aTexCoord.x, aTexCoord.y);
-    FragPos = vec3(aPos.x, aPos.y, aPos.z);
+    //unpack 0
+    vec3 local = vec3(float(aData0 & 31u), float((aData0 >> 5u) & 255u), float((aData0 >> 13u) & 31u));
 
-    float factint = shades[int(aNormal+0.5f)];//add .5 to protect aganst rounding errors
+    int normal = int((aData0 >> 18u) & 7u);
+    uint corner = (aData0 >> 25u) & 3u;
+    float light = float((aData0 >> 21u) & 15u);
+    float alpha = float((aData0 >> 27u) & 31u) / 31.0f;
 
-    //linear light curve
-    float lightLevelTint = map(aLightLevel, 15.0f, 0.0f, 1.0f, 0.0f);//convert from 15 - 1 to 1 - 0
-    float finalTint = lightLevelTint * factint;
-    finalTint=max(finalTint, 0.05f);//so its not pitch black
+    //unpack 1
+    float tx = float(aData1 & 15u);
+    float ty = float((aData1 >> 4u) & 15u);
 
-    vec3 aTModif = aTint*finalTint;
-    Tint = vec4(aTModif, aAlpha);
+    vec3 tint = vec3(float((aData1 >> 8u) & 255u), float((aData1 >> 16u) & 255u), float((aData1 >> 24u) & 255u)) / 255.0f;
+
+    vec3 world = local + chunkOrigin;
+
+    gl_Position = proj * view  * vec4(world, 1.0f);
+    FragPos = world;
+
+    float ub = (corner == 1u || corner == 2u) ? 1.0f : 0.0f;
+    float vb = (corner >= 2u) ? 1.0f : 0.0f;
+
+    TexCoord = vec2((tx+ub)*TILE, 1.0f - (ty + 1.0f - vb) * TILE);
+
+    float finalTint = max((light/15.0f)*shades[normal], 0.05f);
+    Tint = vec4(tint*finalTint,alpha);
 }

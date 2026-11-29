@@ -50,6 +50,7 @@ struct Frustum {
                 return false;
             }
         }
+        return true;
     }
 };
 
@@ -114,6 +115,8 @@ public:
 
     vector<int> winSize = {800, 600};
     vector<double> mousePos = {0,0};
+
+    unsigned int originLoc=0;
 private:
     float lastframe = 0.0f;
     float lastfpsUpdate = (float)glfwGetTime();
@@ -143,7 +146,7 @@ private:
 };
 
 struct object {
-    object(engine* e, bool is2d, vector<float> verts, vector<unsigned int> indi) {
+    object(engine* e, bool is2d, vector<uint32_t> verts, vector<unsigned int> indi) {
         this->is_2d=is2d;
         this->verts=move(verts);
         this->e=move(e);
@@ -159,7 +162,7 @@ struct object {
     glm::vec3 boundsMax = {0,0,0};
     bool hasBounds = false;
 
-    vector<float> verts = {};
+    vector<uint32_t> verts = {};
     vector<unsigned int> indicies = {};
 
     bool is_2d = false;
@@ -181,33 +184,19 @@ struct object {
         //bind the generated buffers
         glBindVertexArray(VAO);
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(uint32_t), verts.data(), GL_STATIC_DRAW);
 
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, indicies.size() * sizeof(unsigned int), indicies.data(), GL_STATIC_DRAW);
 
         //set vertex attributes
-        GLsizei stride = 11 * sizeof(float);
+        GLsizei stride = 2 * sizeof(uint32_t);
 
-        //non-int attribs
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
+        glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, stride, (void*)0);
         glEnableVertexAttribArray(0);
 
-        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, (void*)(3 * sizeof(float)));
+        glVertexAttribIPointer(1, 1, GL_UNSIGNED_INT, stride, (void*)sizeof(uint32_t));
         glEnableVertexAttribArray(1);
-
-        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(5 * sizeof(float)));
-        glEnableVertexAttribArray(2);
-
-        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, (void*)(8 * sizeof(float)));
-        glEnableVertexAttribArray(3);
-
-        glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, (void*)(9 * sizeof(float)));
-        glEnableVertexAttribArray(4);
-
-        glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, stride, (void*)(10 * sizeof(float)));
-        glEnableVertexAttribArray(5);
-
 
         texture = e->getAtlas();
         glBindVertexArray(0);
@@ -220,6 +209,7 @@ struct object {
     }
 
     void draw(glm::mat4 proj, glm::mat4 view) {
+        glUniform3fv(e->originLoc, 1, glm::value_ptr(pos));
         glBindTexture(GL_TEXTURE_2D, texture);//bind texture
         glBindVertexArray(VAO);//bind vao
         glDrawElements(GL_TRIANGLES, indicies.size(), GL_UNSIGNED_INT, 0);//draw
