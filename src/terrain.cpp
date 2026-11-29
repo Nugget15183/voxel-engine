@@ -17,14 +17,11 @@ int floor_div(int a, int b) {
     return res;
 }
 
-static void compLight(const Chunk* nb[3][3], LightField& lf) {
-    std::fill(lf.blocks.begin(), lf.blocks.end(), (uint8_t)AIR);
-
+static void gatherBlocks(const Chunk* nb[3][3], LightField& lf) {
     for (int cx=0; cx < 3; cx++) {
         for (int cz=0; cz < 3; cz++) {
             const Chunk* c = nb[cx][cz];
-
-            if (!c) continue;
+            if (!c)continue;
 
             for (int y=0; y < CY; y++) {
                 for (int z=0; z < CZ; z++) {
@@ -33,7 +30,9 @@ static void compLight(const Chunk* nb[3][3], LightField& lf) {
             }
         }
     }
+}
 
+static void compLight(LightField& lf) {
     int top =0;
     for (int z=0; z < LD; z++) {
         for (int x=0; x < LW; x++) {
@@ -68,7 +67,7 @@ static void compLight(const Chunk* nb[3][3], LightField& lf) {
 
     for (int y=0; y<=yMax; y++) {
         for (int z=1; z<LD-1; z++) {
-            for (int x=1; x<LW; x++) {
+            for (int x=1; x<LW-1; x++) {
                 int i = LightField::idx(x, y, z);
                 int l = lf.light[i];
 
@@ -116,13 +115,11 @@ static void compLight(const Chunk* nb[3][3], LightField& lf) {
     }
 }
 
-static void buildMeshData(const Chunk& c, const LightField& lf, Meshdata& out) {
-    glm::ivec2 pos = c.coord;
-
+static void buildMeshData(glm::ivec2 pos, const LightField& lf, Meshdata& out) {
     for (int x = 0; x < CX; x++) {
         for (int y = 0; y < CY; y++) {
             for (int z = 0; z < CZ; z++) {
-                BlockType t = (BlockType)c.get(x, y, z);
+                BlockType t = lf.blockAt(x+CX, y, z+CZ);
                 if (t == AIR) continue;
                 const BlockInfo& info = blockInfo(t);
 
@@ -154,6 +151,63 @@ static void buildMeshData(const Chunk& c, const LightField& lf, Meshdata& out) {
     }
 }
 
+static MeshResult runMeshJob(MeshJob job) {
+    compLight(*job.lf);
+    MeshResult r;
+    r.coord = job.coord;
+    r.version = job.version;
+    buildMeshData(job.coord, *job.lf, r.mesh);
+    return r;
+}
+
+void terrain::dispatchMesh(Chunk &c) {
+    if (!meshStarted) {
+        int hc = (int)std::thread::hardware_concurrency();
+
+        meshWorker.start(std::max(2, hc/2), runMeshJob);
+        meshStarted = true;
+    }
+
+    MeshJob job;
+    job.coord = c.coord;
+    job.version = c.meshVersion = nextMeshVersion++;
+    job.lf = std::make_unique<LightField>();
+
+    const Chunk* nb[3][3];
+
+    for (int dx = -1; dx <= 1; dx++) {
+        for (int dz = -1; dz <= 1; dz++) {
+            nb[dx+1][dz+1] = getChunk(c.coord.x+dx, c.coord.y+dz);
+        }
+    }
+
+    gatherBlocks(nb, *job.lf);
+
+    c.dirty = false;
+    c.meshing = true;
+    meshInFlight++;
+
+    meshWorker.requests.push(std::move(job));
+}
+
+void terrain::applyMeshResults(engine *e, int maxUploads) {
+    int n=0;
+    while (n < maxUploads) {
+        auto r = meshWorker.results.tryPop();
+        if (!r) break;
+
+        meshInFlight--;
+
+        Chunk* c = getChunk(r->coord.x, r->coord.y);
+        if (!c || c->meshVersion != r->version) continue;
+
+        c->meshing = false;
+        uploadMesh(e, *c, r->mesh);
+
+        n++;
+    }
+}
+
 //uploads the mesh to be rendered
 void terrain::uploadMesh(engine* e, Chunk& c, Meshdata& m) {
     if (c.renderId != -1)      { e->removeOpaqueRenderable(c.renderId);  c.renderId = -1; }
@@ -169,7 +223,6 @@ void terrain::uploadMesh(engine* e, Chunk& c, Meshdata& m) {
         o.sortPos = { pos.x*CX + CX*0.5f, (float)params.seaLevel, pos.y*CZ + CZ*0.5f };
         c.waterRenderId = e->submitTRenderable(std::move(o));
     }
-    c.dirty = false;
     c.meshed=true;
 }
 
@@ -192,10 +245,10 @@ void terrain::meshChunk(engine* e, Chunk& c) {
     }
 
     static thread_local LightField lf;
-    compLight(nb, lf);
+    compLight(lf);
 
     Meshdata m;
-    buildMeshData(c, lf, m);
+    buildMeshData({c.coord.x, c.coord.y}, lf, m);
     uploadMesh(e, c, m);
 }
 
@@ -211,30 +264,49 @@ ChunkResult terrain::buildChunkData(glm::ivec2 pos) {
 
 //updates chunks waiting to be updated
 void terrain::remeshDirty(engine* e, size_t maxPerCall) {
-    size_t done = 0;
+    applyMeshResults(e, 16);
 
-    while (!dirty_chunks.empty() && done < maxPerCall) {
+    auto dist = [&](Chunk* c) {
+        glm::ivec2 d = c->coord - lastCamChunk;
+        return d.x*d.x + d.y*d.y;
+    };
+    std::sort(dirty_chunks.begin(), dirty_chunks.end(), [&](Chunk* c1, Chunk* c2) {return dist(c1) > dist(c2);});
+
+    std::vector<Chunk*> deferred;
+    const int maxInFlight = 32;
+
+    size_t sent = 0;
+    while (!dirty_chunks.empty() && sent < maxPerCall && meshInFlight < maxInFlight) {
         Chunk* c = dirty_chunks.back();
         dirty_chunks.pop_back();
 
         if (!c->dirty) continue;
 
+        if (c->meshing) {
+            deferred.push_back(c);
+            continue;
+        }
+
         bool ready = true;
         for (int dx = -1; dx <= 1 && ready; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (!getChunk(c->coord.x + dx, c->coord.y + dz)) {
-                    ready = false; break;
+                    ready = false;
+                    break;
                 }
             }
         }
 
         if (!ready) {
-            c->dirty = false; continue;
+            c->dirty = false;
+            continue;
         }
 
-        meshChunk(e, *c);
-        done++;
+        dispatchMesh(*c);
+        sent++;
     }
+
+    dirty_chunks.insert(dirty_chunks.end(), deferred.begin(), deferred.end());
 }
 
 //checks if the block at the position inputted is solid
@@ -285,7 +357,7 @@ void terrain::updateAround(engine* e, const glm::vec3& camPos, int maxLoads) {
         int hc = (int)thread::hardware_concurrency();
 
         worker.start(
-            max(1, hc-2),//thread count, max count - 2
+            max(1, hc/2 - 1),
             [this](ChunkCoord c) {return buildChunkData({c.x, c.y});}//give the worker the function that builds chunk data
         );
 

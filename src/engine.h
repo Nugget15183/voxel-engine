@@ -41,6 +41,39 @@ struct camera {
     }
 };
 
+struct frustum {
+    glm::vec4 planes[6];
+
+    void update(const glm::mat4 &proj, const glm::mat4 &view) {
+        glm::mat4 m = proj * view;
+
+        auto row = [&](int i) {
+            return glm::vec4(m[0][i], m[1][i], m[2][i], m[3][i]);
+        };
+
+        planes[0] = row(3) + row(0);
+        planes[1] = row(3) - row(0);
+        planes[2] = row(3) + row(1);
+        planes[3] = row(3) - row(1);
+        planes[4] = row(3) + row(2);
+        planes[5] = row(3) - row(2);
+
+        for (auto &p : planes) {
+            p /= glm::length(glm::vec3(p));
+        }
+    }
+
+    bool instersects(const glm::vec3& mn, const glm::vec3& mx) {
+        for (const auto &p : planes) {
+            glm::vec3 v(p.x >= 0 ? mx.x : mn.x, p.y >= 0 ? mx.y : mn.y, p.z >= 0 ? mx.z : mn.z);
+
+            if (p.x * v.x + p.y * v.y + p.z * v.z + p.w < 0) {
+                return false;
+            }
+        }
+    }
+};
+
 class engine {
 public:
     //initialize the engine
@@ -119,6 +152,10 @@ struct object {
 
     glm::vec3 pos = {0,0,0};
     glm::vec3 rot = {0,0,0};
+
+    glm::vec3 boundsMin = {0,0,0};
+    glm::vec3 boundsMax = {0,0,0};
+    bool hasBounds = false;
 
     vector<float> verts = {};
     vector<unsigned int> indicies = {};

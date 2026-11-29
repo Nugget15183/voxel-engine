@@ -7,13 +7,10 @@
 /*
 QOL:
 
-swap lighting system for flood lights
-blocks underwater are darker
 animate water
 
 Optimizations:
 frustum culling
-meshing moved to worker threads
 compress vertex sizes
 
 Content:

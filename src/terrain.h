@@ -72,7 +72,7 @@ struct LightField {
 
     int lightAt(int x, int y, int z) const {
         if (y<0) return 0;
-        if (y>CY) return 15;
+        if (y>=CY) return 15;
         return light[idx(x,y,z)];
     }
 };
@@ -82,9 +82,12 @@ struct Chunk {
     uint8_t blocks[CX * CY * CZ]={};
 
     bool meshed = false;
+    bool meshing = false;
     bool dirty = false;
+
     int renderId = -1;
     int waterRenderId = -1;
+    uint32_t meshVersion=0;
 
     static bool inBounds(int x, int y, int z) {
         return x >= 0 && x < CX && y >= 0 && y < CY && z >= 0 && z < CZ;
@@ -99,6 +102,8 @@ struct Chunk {
 struct ChunkCoord {int x,y;};
 struct Meshdata {std::vector<float> opaqueVerts, transparentVerts; std::vector<unsigned int> opaqueIdx, transparentIdx;};
 struct ChunkResult {ChunkCoord coord;  std::unique_ptr<Chunk> chunk; Meshdata mesh;};
+struct MeshJob {glm::ivec2 coord; uint32_t version; std::unique_ptr<LightField> lf;};
+struct MeshResult {glm::ivec2 coord; uint32_t version; Meshdata mesh;};
 
 //voids
 inline UVRect tileUV(int tx, int ty) {
@@ -215,40 +220,39 @@ private:
     bool closed = false;
 };
 
-class CWorker {
+template <class Job, class Result>
+class WorkerPool {
 public:
-    using WorkFn = std::function<ChunkResult(ChunkCoord)>;
+    using WorkFn = std::function<Result(Job)>;
 
-    //starts the threads
     void start(int tcount, WorkFn fn) {
         work = std::move(fn);
         for (int i = 0; i < tcount; i++)
             threads.emplace_back([this] { run(); });
     }
 
-    //stops the threads
     void stop() {
         requests.close();
         for (auto& t : threads) if (t.joinable()) t.join();
         threads.clear();
     }
 
-    //stops worker on destruction
-    ~CWorker() { stop(); }
+    ~WorkerPool() { stop(); }
 
-    SafeQueue<ChunkCoord>  requests;
-    SafeQueue<ChunkResult> results;
+    SafeQueue<Job>    requests;
+    SafeQueue<Result> results;
 private:
     void run() {
-        //waits for jobs to appear and starts them once they do
         while (auto job = requests.waitPop()) {
-            results.push(work(*job));
+            results.push(work(std::move(*job)));
         }
     }
 
     WorkFn work;
     std::vector<std::thread> threads;
 };
+
+using CWorker = WorkerPool<ChunkCoord, ChunkResult>;
 
 class terrain {
 public:
@@ -273,6 +277,8 @@ public:
     void uploadMesh(engine* e, Chunk& c, Meshdata& m); //main thread only
     bool isBlockSolid(int x, int y, int z);
     void carveCaves(Chunk& c, uint32_t worldSeed);
+    void dispatchMesh(Chunk& c);
+    void applyMeshResults(engine* e, int maxUploads);
 
     TerrainParams params;
     std::vector<Chunk*> dirty_chunks;
@@ -283,13 +289,19 @@ private:
     FastNoise noise;
 
     int cachedRadius = -1;
+    int meshInFlight=0;
+
     glm::ivec2 lastCamChunk = { INT_MIN, INT_MIN };
 
     void rebuildOffsets();
 
     unordered_set<uint64_t> pending;
+    uint32_t nextMeshVersion = 1;
 
     bool workersStarted = false;
+    bool meshStarted = false;
+
+    WorkerPool<MeshJob, MeshResult> meshWorker;
     CWorker worker;
 };
 

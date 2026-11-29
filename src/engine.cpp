@@ -280,7 +280,7 @@ void engine::update() {
     float now = (float) glfwGetTime();
     dt = now - lastframe;
 
-    float speed = 60.0f;
+    float speed = 3600.0f;
     time += (float)dt * speed / 3600.0f;
     time = fmod(time, 24.0f);
 
