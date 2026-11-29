@@ -214,13 +214,23 @@ void terrain::uploadMesh(engine* e, Chunk& c, Meshdata& m) {
     if (c.waterRenderId != -1) { e->removeTRenderable(c.waterRenderId);  c.waterRenderId = -1; }
 
     glm::ivec2 pos = c.coord;
+
+    glm::vec3 bmin = {(float)(pos.x * CX), 0.0f, (float)(pos.y * CZ)};
+    glm::vec3 bmax = {(float)(pos.x * CX + CX), (float)CY, (float)(pos.y * CZ + CZ)};
+
     if (!m.opaqueVerts.empty()) {
         object o(e, false, std::move(m.opaqueVerts), std::move(m.opaqueIdx));
+        o.boundsMin = bmin;
+        o.boundsMax = bmax;
+        o.hasBounds = true;
         c.renderId = e->submitOpaqueRenderable(std::move(o));
     }
     if (!m.transparentVerts.empty()) {
         object o(e, false, std::move(m.transparentVerts), std::move(m.transparentIdx));
         o.sortPos = { pos.x*CX + CX*0.5f, (float)params.seaLevel, pos.y*CZ + CZ*0.5f };
+        o.boundsMin = bmin;
+        o.boundsMax = bmax;
+        o.hasBounds = true;
         c.waterRenderId = e->submitTRenderable(std::move(o));
     }
     c.meshed=true;

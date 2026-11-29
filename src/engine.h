@@ -20,28 +20,7 @@
 
 struct object;
 
-struct camera {
-    glm::vec3 pos={0,0,0};
-    glm::vec2 rot={0,0.0f};//pitch, yaw
-
-    float speed = 100.0f;
-
-    glm::vec3 front() {
-        glm::vec3 ret = glm::vec3(
-            cos(glm::radians(rot.y)) * cos(glm::radians(rot.x)),
-            sin(glm::radians(rot.x)),
-            sin(glm::radians(rot.y)) * cos(glm::radians(rot.x))
-        );
-
-        return normalize(ret);
-    }
-
-    glm::mat4 view() {
-        return glm::lookAt(pos, pos + front(), {0,1,0});
-    }
-};
-
-struct frustum {
+struct Frustum {
     glm::vec4 planes[6];
 
     void update(const glm::mat4 &proj, const glm::mat4 &view) {
@@ -72,6 +51,29 @@ struct frustum {
             }
         }
     }
+};
+
+struct camera {
+    glm::vec3 pos={0,0,0};
+    glm::vec2 rot={0,0.0f};//pitch, yaw
+
+    float speed = 100.0f;
+
+    glm::vec3 front() {
+        glm::vec3 ret = glm::vec3(
+            cos(glm::radians(rot.y)) * cos(glm::radians(rot.x)),
+            sin(glm::radians(rot.x)),
+            sin(glm::radians(rot.y)) * cos(glm::radians(rot.x))
+        );
+
+        return normalize(ret);
+    }
+
+    glm::mat4 view() {
+        return glm::lookAt(pos, pos + front(), {0,1,0});
+    }
+
+    Frustum frustum;
 };
 
 class engine {

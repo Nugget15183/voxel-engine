@@ -189,6 +189,8 @@ void engine::render() {
     //view matrix
     glm::mat4 view = c->view();
 
+    c->frustum.update(proj, view);
+
     glDepthMask(GL_FALSE);
     glDepthFunc(GL_LEQUAL);
     glDisable(GL_CULL_FACE);
@@ -217,14 +219,19 @@ void engine::render() {
     glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
     glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(proj));
     glUniform3fv(camPosLoc, 1, glm::value_ptr(c->pos));
-
     // opaque pass
-    for (auto &[id, o]: opaqueRenderables) o.draw(proj, view);
+    for (auto &[id, o]: opaqueRenderables) {
+        if (o.hasBounds && !c->frustum.instersects(o.boundsMin, o.boundsMax)) continue;
+        o.draw(proj, view);
+    }
 
     // transparent pass
     std::vector<object *> sorted;
     sorted.reserve(transparentRenderables.size());
-    for (auto &[id, o]: transparentRenderables) sorted.push_back(&o);
+    for (auto &[id, o]: transparentRenderables) {
+        if (o.hasBounds && !c->frustum.instersects(o.boundsMin, o.boundsMax)) continue;
+        sorted.push_back(&o);
+    }
 
     glm::vec3 camPos = c->pos;
     std::sort(sorted.begin(), sorted.end(), [&](object *a, object *b) {
