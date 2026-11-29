@@ -1,9 +1,8 @@
 A Minecraft-inspired terrain generator
 
-May be a bit laggy on lower end devices since a render distance of 16 is hardcoded
-Caves can be seen on the surface of terrain, and can also be found by flying through the ground
-
 To run the application, go to the releases page and download the .exe, it should run! :)
+
+I made this because minecraft was the first real game i played, and its been an inspiration to me in game development ever since, this is my second and most accurate attempt at creating the game!
 
 Currently its got basic terrain generation with land sand and water, more biomes are later to come. There are also caves that generate randomly.
 The latest addition would be the proper minecraft-style movement! I tried to get it somewhat accurate to the real version but its not perfect. Please report any bugs you find!
