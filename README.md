@@ -6,7 +6,8 @@ A Minecraft-inspired terrain generator and sandbox, built from scratch.
 
 ## About
 
-Minecraft was the first real game I ever played, and it has inspired me in game development ever since. This is my second attempt at recreating it, and my most accurate one so far.
+Why did i make this? Minecraft was the first game I ever played, and it has inspired me in game development ever since. This is my second attempt at recreating it, and my most accurate one so far.
+How did i make this? I made it in C++ using OpenGL for rendering and using methods the real game used for things like drawing chunks and the day/night cycle.
 
 ## Download & Run
 
