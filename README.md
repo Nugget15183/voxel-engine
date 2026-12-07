@@ -1,13 +1,64 @@
-A Minecraft-inspired terrain generator
+# Minecraft Clone
 
-To run the application, go to the releases page and download the .exe, it should run! :)
+A Minecraft-inspired terrain generator and sandbox, built from scratch.
 
-I made this because minecraft was the first real game i played, and its been an inspiration to me in game development ever since, this is my second and most accurate attempt at creating the game!
+![Screenshot 1](https://github.com/user-attachments/assets/b579d910-af0e-486f-a2f3-f356a1bc936c)
 
-Currently its got basic terrain generation with land sand and water, more biomes are later to come. There are also caves that generate randomly.
-The latest addition would be the proper minecraft-style movement! I tried to get it somewhat accurate to the real version but its not perfect. Please report any bugs you find!
-Theres also a day/night cycle too, 1 second of play equals 1 minute in game.
+## About
 
-<img width="1920" height="1080" alt="Screenshot (892)" src="https://github.com/user-attachments/assets/70f27da6-2939-4b1f-9567-413ed3d7dcc8" />
-<img width="1919" height="1004" alt="Screenshot 2026-10-15 174752" src="https://github.com/user-attachments/assets/0a74baeb-7208-43b6-bcd3-2e7bf4efce03" />
-<img width="1920" height="1080" alt="Screenshot (891)" src="https://github.com/user-attachments/assets/2c66b139-9f48-4bdd-83c4-219030f0e3b7" />
+Minecraft was the first real game I ever played, and it has inspired me in game development ever since. This is my second attempt at recreating it, and my most accurate one so far.
+
+## Download & Run
+
+1. Go to the [Releases](../../releases) page.
+2. Download the latest `.exe`.
+3. Run it. That's it, no install needed! :)
+
+> **Note:** Windows may show a SmartScreen warning for unsigned apps. Click "More info" → "Run anyway" if it does.
+
+## Features
+
+- **Terrain generation:** procedurally generated land, sand, and water.
+- **Caves:** randomly generated cave systems to explore underground.
+- **Minecraft-style movement:** walking, jumping, and physics modeled on the real game. It's close, but not perfect yet.
+- **Day/night cycle:** 1 second of real time equals 1 minute in game, so a full day lasts 24 real minutes.
+
+![Screenshot 2](https://github.com/user-attachments/assets/489465a1-4a9e-4c93-97ee-d648f5d051ab)
+
+## Controls
+
+| Key | Action |
+|-----|--------|
+| `W` `A` `S` `D` | Move |
+| `Space` | Jump |
+| `[key]` | Sprint |
+| `Mouse` | Look around |
+| `Esc` | `[Pause / quit]` |
+
+## Roadmap
+
+- [ ] More biomes
+- [ ] `[Block placing / breaking]`
+- [ ] `[Trees, structures, etc.]`
+- [x] Land, sand, and water terrain
+- [x] Cave generation
+- [x] Minecraft-style movement
+- [x] Day/night cycle
+
+![Screenshot 3](https://github.com/user-attachments/assets/7986e28e-a364-4907-a7cf-ae10e644614f)
+
+## Known Issues
+
+- Movement doesn't perfectly match the real game yet.
+
+## Reporting Bugs
+
+Found something broken? Please [open an issue](../../issues) with:
+
+- What happened and what you expected
+- Steps to reproduce it
+- Your system specs (OS, GPU)
+
+## Acknowledgements
+
+Inspired by Minecraft by Mojang Studios. This project is not affiliated with or endorsed by Mojang or Microsoft.
